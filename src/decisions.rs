@@ -248,6 +248,22 @@ pub fn should_close_orphaned_pane(
     !clients.iter().any(|client| client.client_id == spawned_for_client)
 }
 
+/// Decide whether a HUD/Tooltip instance should close itself based on its
+/// owner Daemon's authoritative active sequence number (`active_seq`, `0` =
+/// none open).
+///
+/// Any pane owned by `target_client_id` whose `spawn_seq != active_seq` is
+/// stale — whether it was resurrected from a saved layout, left over from an
+/// earlier spawn cycle, or closed when the Daemon returned to base mode.
+pub fn should_close_for_active_seq(
+    spawned_for_client: u16,
+    spawn_seq: u32,
+    target_client_id: u16,
+    active_seq: u32,
+) -> bool {
+    spawned_for_client == target_client_id && spawn_seq != active_seq
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -593,5 +609,23 @@ mod tests {
     fn orphan_check_ignores_empty_client_list() {
         assert!(!should_close_orphaned_pane(Role::Hud, 2, 1, &[]));
         assert!(!should_close_orphaned_pane(Role::Tooltip, 2, 1, &[]));
+    }
+
+    // -----------------------------------------------------------------------
+    // should_close_for_active_seq
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn active_seq_keeps_matching_pane_and_closes_stale_ones() {
+        // Active seq = 3: keep seq 3, close older (1) or resurrected (99).
+        assert!(!should_close_for_active_seq(1, 3, 1, 3));
+        assert!(should_close_for_active_seq(1, 1, 1, 3));
+        assert!(should_close_for_active_seq(1, 99, 1, 3));
+        // Active seq = 0 (none open): close every pane owned by client 1.
+        assert!(should_close_for_active_seq(1, 1, 1, 0));
+        assert!(should_close_for_active_seq(1, 5, 1, 0));
+        // Panes owned by other clients are never touched.
+        assert!(!should_close_for_active_seq(2, 1, 1, 0));
+        assert!(!should_close_for_active_seq(2, 1, 1, 3));
     }
 }

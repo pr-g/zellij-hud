@@ -12,7 +12,7 @@ use zellij_hud::{action_types, config, keybinds};
 use zellij_hud::commands::{shell_escape, CMD_CONTEXT_USER, CommandOutput};
 use zellij_hud::input_mode::mode_from_str;
 use zellij_hud::decisions::{
-    decide_mode_sync, decide_mode_update, should_close_orphaned_pane,
+    decide_mode_sync, decide_mode_update, should_close_for_active_seq, should_close_orphaned_pane,
 };
 use zellij_hud::pipe::{
     parse_client_prefixed, parse_close_payload, parse_cmd_update_payload, parse_mode_sync_payload,
@@ -229,6 +229,10 @@ impl State {
                 self.check_owner_if_passive();
             }
             Role::Daemon => {
+                // Announce authoritative active seqs (0 when none open) so any
+                // stale HUD/Tooltip resurrected under this client_id closes.
+                self.sync_active_hud_seq();
+                self.sync_active_tooltip_seq();
                 // Start running command widgets now that permission is granted.
                 // Results are stored and forwarded to HUD via pipe/config.
                 self.run_all_command_widgets();
@@ -725,9 +729,12 @@ impl ZellijPlugin for State {
                 false
             }
             "request_mode_sync" => {
-                // HUD/Tooltip asks for current mode on load.
-                // Each Daemon responds; HUD/Tooltip will use only their spawner's reply.
+                // HUD/Tooltip asks for current mode on load; also reply with
+                // the Daemon's authoritative active seqs so stale/resurrected
+                // panes that finish loading after the Daemon still close.
                 if self.role == Role::Daemon && self.has_permission {
+                    self.sync_active_hud_seq();
+                    self.sync_active_tooltip_seq();
                     self.broadcast_mode_sync();
                     self.broadcast_mode_info_sync();
                 }
@@ -761,6 +768,26 @@ impl ZellijPlugin for State {
                     if client_id == self.spawned_for_client {
                         self.cwd = PathBuf::from(cwd);
                         return true;
+                    }
+                }
+                false
+            }
+            "active_hud_seq" | "active_tooltip_seq" => {
+                let target_role = if message.name == "active_hud_seq" {
+                    Role::Hud
+                } else {
+                    Role::Tooltip
+                };
+                if self.role == target_role {
+                    if let Some((cid, active_seq)) = parse_close_payload(payload) {
+                        if should_close_for_active_seq(
+                            self.spawned_for_client,
+                            self.spawn_seq,
+                            cid,
+                            active_seq,
+                        ) {
+                            close_self();
+                        }
                     }
                 }
                 false

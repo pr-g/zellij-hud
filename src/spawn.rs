@@ -44,6 +44,7 @@ impl State {
 
         pipe_message_to_plugin(msg);
         self.hud_is_open = true;
+        self.sync_active_hud_seq();
     }
 
     /// Spawn a tooltip pane sized for the given active mode.
@@ -86,6 +87,27 @@ impl State {
 
         pipe_message_to_plugin(msg);
         self.tooltip_is_open = true;
+        self.sync_active_tooltip_seq();
+    }
+
+    /// Broadcast this client's authoritative active HUD seq (`0` when closed)
+    /// so any stale or duplicate HUD owned by this client closes itself.
+    pub(crate) fn sync_active_hud_seq(&self) {
+        let active_seq = if self.hud_is_open { self.current_hud_seq } else { 0 };
+        pipe_message_to_plugin(
+            MessageToPlugin::new("active_hud_seq")
+                .with_payload(format!("{}:{}", self.own_client_id, active_seq)),
+        );
+    }
+
+    /// Broadcast this client's authoritative active Tooltip seq (`0` when closed)
+    /// so any stale or duplicate Tooltip owned by this client closes itself.
+    pub(crate) fn sync_active_tooltip_seq(&self) {
+        let active_seq = if self.tooltip_is_open { self.current_tooltip_seq } else { 0 };
+        pipe_message_to_plugin(
+            MessageToPlugin::new("active_tooltip_seq")
+                .with_payload(format!("{}:{}", self.own_client_id, active_seq)),
+        );
     }
 
     /// Send a targeted close signal for the currently-open HUD instance.
