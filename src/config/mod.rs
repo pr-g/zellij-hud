@@ -56,10 +56,6 @@ pub struct HudConfig {
     pub tooltip_border: bool,
     pub enable_status_bar: bool,
     pub enable_tooltip: bool,
-    /// Return to base mode (closing HUD/Tooltip) when clicking outside the HUD
-    /// and Tooltip floating panes. Disabled by default so existing users do not
-    /// need the additional `InterceptInput` permission unless they opt in.
-    pub close_on_outside_click: bool,
     /// Whether to use zellij's theme colors (theme "system").
     pub use_system_theme: bool,
     /// Per-mode accent color (palette name or hex). Widgets using "accent"
@@ -204,7 +200,6 @@ impl HudConfig {
             tooltip_border: true,
             enable_status_bar: true,
             enable_tooltip: true,
-            close_on_outside_click: false,
             use_system_theme: false,
             mode_accent,
 
@@ -552,9 +547,6 @@ impl HudConfig {
         if let Some(v) = config.get("enable_tooltip") {
             hud.enable_tooltip = v != "false";
         }
-        if let Some(v) = config.get("close_on_outside_click") {
-            hud.close_on_outside_click = v == "true";
-        }
 
         hud
     }
@@ -735,7 +727,6 @@ mod tests {
         assert!(h.tooltip_border);
         assert!(h.enable_status_bar);
         assert!(h.enable_tooltip);
-        assert!(!h.close_on_outside_click);
     }
 
     #[test]
@@ -817,18 +808,6 @@ mod tests {
         ]));
         assert!(!off.enable_status_bar);
         assert!(!off.enable_tooltip);
-    }
-
-    #[test]
-    fn close_on_outside_click_is_opt_in_via_literal_true() {
-        let on = HudConfig::from_config(&cfg([("close_on_outside_click", "true")]));
-        assert!(on.close_on_outside_click);
-
-        let off = HudConfig::from_config(&cfg([("close_on_outside_click", "false")]));
-        assert!(!off.close_on_outside_click);
-
-        let invalid = HudConfig::from_config(&cfg([("close_on_outside_click", "yes")]));
-        assert!(!invalid.close_on_outside_click);
     }
 
     #[test]
